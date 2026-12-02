@@ -3,7 +3,7 @@ using CardAccessManagement.Domain.Enums;
 
 namespace CardAccessManagement.Domain.Entities;
 
-public class EmployeeCard : BaseEntity
+public class EmployeeCard : BaseAuditableEntity
 {
     public int EmployeeId { get; set; }
     public Employee Employee { get; set; } = null!;

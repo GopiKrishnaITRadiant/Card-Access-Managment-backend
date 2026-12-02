@@ -10,9 +10,9 @@ public class AuditTrailConfiguration : IEntityTypeConfiguration<AuditLog>
     {
         builder.Property(a => a.EntityName).HasMaxLength(100).IsRequired();
         builder.Property(a => a.EntityId).HasMaxLength(50).IsRequired();
-        builder.Property(a => a.OldValuesJson).HasColumnType("nvarchar(max)");
-        builder.Property(a => a.NewValuesJson).HasColumnType("nvarchar(max)");
-        builder.Property(a => a.ChangedColumnsJson).HasColumnType("nvarchar(max)");
+        builder.Property(a => a.OldValuesJson).HasColumnType("text");
+        builder.Property(a => a.NewValuesJson).HasColumnType("text");
+        builder.Property(a => a.ChangedColumnsJson).HasColumnType("text");
 
         builder.HasOne(a => a.AppUser)
             .WithMany()

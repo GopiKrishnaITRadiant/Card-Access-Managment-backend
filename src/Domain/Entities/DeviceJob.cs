@@ -1,6 +1,6 @@
 namespace CardAccessManagement.Domain.Entities;
 
-public class DeviceJob : BaseEntity
+public class DeviceJob : BaseAuditableEntity
 {
     public int DeviceId { get; set; }
     public Device Device { get; set; } = null!;
