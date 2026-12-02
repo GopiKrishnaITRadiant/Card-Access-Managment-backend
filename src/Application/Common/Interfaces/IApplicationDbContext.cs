@@ -1,0 +1,27 @@
+﻿using CardAccessManagement.Domain.Entities;
+
+namespace CardAccessManagement.Application.Common.Interfaces;
+
+public interface IApplicationDbContext
+{
+    DbSet<AppUser> AppUsers { get; }
+    DbSet<Category> Categories { get; }
+    DbSet<Company> Companies { get; }
+    DbSet<Department> Departments { get; }
+    DbSet<Designation> Designations { get; }
+    DbSet<Holiday> Holidays { get; }
+    DbSet<HolidayGroup> HolidayGroups { get; }
+    DbSet<PunchLog> PunchLogs { get; }
+    DbSet<ShiftGroup> ShiftGroups { get; }
+    DbSet<ShiftRoster> ShiftRosters { get; }
+    DbSet<Device> Devices { get; }
+    DbSet<DeviceJob> DeviceJobs { get; }
+    DbSet<DeviceUser> DeviceUsers { get; }
+    DbSet<Employee> Employees { get; }
+    DbSet<EmployeeCard> EmployeeCards { get; }
+    DbSet<EmploymentType> EmploymentTypes { get; }
+    DbSet<Grade> Grades { get; }
+    DbSet<Location> Locations { get; }
+
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken);
+}

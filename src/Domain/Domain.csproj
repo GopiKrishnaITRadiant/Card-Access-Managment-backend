@@ -1,0 +1,8 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>CardAccessManagement.Domain</RootNamespace>
+    <AssemblyName>CardAccessManagement.Domain</AssemblyName>
+  </PropertyGroup>
+
+</Project>
