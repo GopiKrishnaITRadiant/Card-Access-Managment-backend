@@ -20,17 +20,17 @@ public static class InitialiserExtensions
     }
 }
 
-public class ApplicationDbContextInitialiser(ApplicationDbContext _context, ILogger<ApplicationDbContextInitialiser> _logger)
+public class ApplicationDbContextInitialiser(ApplicationDbContext context, ILogger<ApplicationDbContextInitialiser> logger)
 {
     public async Task InitialiseAsync()
     {
         try
         {
-            await _context.Database.MigrateAsync();
+            await context.Database.MigrateAsync();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "An error occurred while initialising the database.");
+            logger.LogError(ex, "An error occurred while initialising the database.");
             throw;
         }
     }

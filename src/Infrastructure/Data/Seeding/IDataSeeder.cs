@@ -1,6 +1,6 @@
 namespace CardAccessManagement.Infrastructure.Data.Seeding;
 
-public interface IMasterSeed
+public interface IDataSeeder
 {
     int Order { get; }
 

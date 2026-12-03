@@ -5,9 +5,9 @@ using Microsoft.Extensions.Logging;
 
 namespace CardAccessManagement.Infrastructure.Data.Seeding;
 
-public sealed class MasterSeed(ApplicationDbContext context, ILogger<MasterSeed> logger):IMasterSeed
+public sealed class MasterSeed(ApplicationDbContext context, ILogger<MasterSeed> logger):IDataSeeder
 {
-    public int Order => 2;
+    public int Order => 10;
     private static readonly (string Name, bool IsActive)[] CategorySeeds =
     [
         ("Default", true)

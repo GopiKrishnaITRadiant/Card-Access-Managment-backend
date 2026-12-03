@@ -1,8 +1,6 @@
-﻿using System.Reflection;
+using System.Reflection;
 using CardAccessManagement.Application.Common.Interfaces;
 using CardAccessManagement.Domain.Entities;
-using CardAccessManagement.Infrastructure.Identity;
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace CardAccessManagement.Infrastructure.Data;
@@ -29,6 +27,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<EmploymentType> EmploymentTypes => Set<EmploymentType>();
     public DbSet<Grade> Grades => Set<Grade>();
     public DbSet<Location> Locations => Set<Location>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<Team> Teams => Set<Team>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging;
 
 namespace CardAccessManagement.Infrastructure.Data.Seeding;
 
-public class DatabaseSeedRunner(IEnumerable<IMasterSeed> seeders, ILogger<DatabaseSeedRunner> logger)
+public class DatabaseSeedRunner(IEnumerable<IDataSeeder> seeders, ILogger<DatabaseSeedRunner> logger)
 {
     public async Task RunAsync(CancellationToken ct = default)
     {

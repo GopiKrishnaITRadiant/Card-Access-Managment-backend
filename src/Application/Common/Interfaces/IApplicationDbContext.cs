@@ -1,4 +1,4 @@
-﻿using CardAccessManagement.Domain.Entities;
+using CardAccessManagement.Domain.Entities;
 
 namespace CardAccessManagement.Application.Common.Interfaces;
 
@@ -22,6 +22,8 @@ public interface IApplicationDbContext
     DbSet<EmploymentType> EmploymentTypes { get; }
     DbSet<Grade> Grades { get; }
     DbSet<Location> Locations { get; }
+    DbSet<RefreshToken> RefreshTokens { get; }
+    DbSet<Team> Teams { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

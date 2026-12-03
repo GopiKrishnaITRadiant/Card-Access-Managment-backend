@@ -12,7 +12,7 @@ public sealed class BootstrapAdminSeeder(
     ApplicationDbContext context,
     IPasswordHasher<AppUser> passwordHasher,
     IConfiguration configuration,
-    ILogger<BootstrapAdminSeeder> logger) : IMasterSeed
+    ILogger<BootstrapAdminSeeder> logger) : IDataSeeder
 {
     public int Order => 20;
 

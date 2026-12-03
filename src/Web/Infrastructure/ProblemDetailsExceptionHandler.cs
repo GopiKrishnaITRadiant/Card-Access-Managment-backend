@@ -7,7 +7,8 @@ namespace CardAccessManagement.Web.Infrastructure;
 /// <summary>
 /// Converts well-known application exceptions into RFC 9110-compliant <see cref="ProblemDetails"/> responses,
 /// mapping <see cref="ValidationException"/> → 400, <see cref="NotFoundException"/> → 404,
-/// <see cref="UnauthorizedAccessException"/> → 401, and <see cref="ForbiddenAccessException"/> → 403.
+/// <see cref="ConflictException"/> → 409, <see cref="UnauthorizedAccessException"/> → 401,
+/// and <see cref="ForbiddenAccessException"/> → 403.
 /// Unrecognised exceptions are not handled and fall through to the default middleware.
 /// </summary>
 public class ProblemDetailsExceptionHandler : IExceptionHandler
@@ -28,16 +29,25 @@ public class ProblemDetailsExceptionHandler : IExceptionHandler
                 Title = "The specified resource was not found.",
                 Detail = ne.Message
             }),
-            UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, new ProblemDetails
+            ConflictException ce => (StatusCodes.Status409Conflict, new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Type = "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+                Title = "A conflict occurred with the current state of the resource.",
+                Detail = ce.Message
+            }),
+            UnauthorizedAccessException uae => (StatusCodes.Status401Unauthorized, new ProblemDetails
             {
                 Status = StatusCodes.Status401Unauthorized,
                 Title = "Unauthorized",
+                Detail = string.IsNullOrWhiteSpace(uae.Message) ? null : uae.Message,
                 Type = "https://tools.ietf.org/html/rfc9110#section-15.5.2"
             }),
-            ForbiddenAccessException => (StatusCodes.Status403Forbidden, new ProblemDetails
+            ForbiddenAccessException fae => (StatusCodes.Status403Forbidden, new ProblemDetails
             {
                 Status = StatusCodes.Status403Forbidden,
                 Title = "Forbidden",
+                Detail = string.IsNullOrWhiteSpace(fae.Message) ? null : fae.Message,
                 Type = "https://tools.ietf.org/html/rfc9110#section-15.5.4"
             }),
             _ => (-1, null)

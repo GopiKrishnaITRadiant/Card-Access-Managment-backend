@@ -17,15 +17,18 @@ var app = builder.Build();
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
-    var initialiser = app.Services.CreateScope().ServiceProvider.GetRequiredService<ApplicationDbContextInitialiser>();
-    await initialiser.InitialiseAsync();
-    Console.WriteLine("Database initialisation complete");
+    using var scope = app.Services.CreateScope();
 
-    if(args.Contains("--seed"))
-    {   
-        var seedRunner = app.Services.CreateScope().ServiceProvider.GetRequiredService<DatabaseSeedRunner>();
+    var initialiser = scope.ServiceProvider.GetRequiredService<ApplicationDbContextInitialiser>();
+    await initialiser.InitialiseAsync();
+    Console.WriteLine("Database connected successfully.");
+
+    if (args.Contains("--seed"))
+    {
+        var seedRunner = scope.ServiceProvider.GetRequiredService<DatabaseSeedRunner>();
         await seedRunner.RunAsync();
-        Console.WriteLine("Database seeding complete");
+        Console.WriteLine("Database seeding completed.");
+        return;
     }
 }
 else
@@ -35,7 +38,7 @@ else
 }
 
 app.UseHttpsRedirection();
-app.UseCors(static builder => 
+app.UseCors(static builder =>
     builder.AllowAnyMethod()
         .AllowAnyHeader()
         .AllowAnyOrigin());
@@ -46,6 +49,8 @@ app.MapOpenApi();
 app.MapScalarApiReference();
 
 app.UseExceptionHandler(options => { });
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.Map("/", () => Results.Redirect("/scalar"));
 

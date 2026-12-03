@@ -11,19 +11,19 @@ public class Users : IEndpointGroup
     {
         groupBuilder.MapIdentityApi<ApplicationUser>();
 
-        groupBuilder.MapPost(Logout, "logout").RequireAuthorization();
+        // groupBuilder.MapPost(Logout, "logout").RequireAuthorization();
     }
 
-    [EndpointSummary("Log out")]
-    [EndpointDescription("Logs out the current user by clearing the authentication cookie.")]
-    public static async Task<Results<Ok, UnauthorizedHttpResult>> Logout(SignInManager<ApplicationUser> signInManager, [FromBody] object empty)
-    {
-        if (empty != null)
-        {
-            await signInManager.SignOutAsync();
-            return TypedResults.Ok();
-        }
+    // [EndpointSummary("Log out")]
+    // [EndpointDescription("Logs out the current user by clearing the authentication cookie.")]
+    // public static async Task<Results<Ok, UnauthorizedHttpResult>> Logout(SignInManager<ApplicationUser> signInManager, [FromBody] object empty)
+    // {
+    //     if (empty != null)
+    //     {
+    //         await signInManager.SignOutAsync();
+    //         return TypedResults.Ok();
+    //     }
 
-        return TypedResults.Unauthorized();
-    }
+    //     return TypedResults.Unauthorized();
+    // }
 }

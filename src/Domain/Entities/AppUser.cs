@@ -26,4 +26,5 @@ public class AppUser : BaseAuditableEntity
     public DateTimeOffset? LastLoginAt { get; set; }
     public int FailedLoginAttempts { get; set; }
     public DateTimeOffset? LockoutEnd { get; set; }
+    public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
 }
