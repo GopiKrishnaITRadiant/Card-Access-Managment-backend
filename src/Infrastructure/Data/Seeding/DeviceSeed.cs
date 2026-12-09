@@ -35,7 +35,13 @@ public sealed class DeviceSeed(
         var ipAddress = configuration["Devices:DefaultX2008:IpAddress"]?.Trim();
         if (string.IsNullOrWhiteSpace(ipAddress))
         {
-            ipAddress = "192.168.1.201";
+            ipAddress = "192.168.2.201";
+        }
+
+        var protocol = configuration["Devices:DefaultX2008:Protocol"]?.Trim();
+        if (string.IsNullOrWhiteSpace(protocol))
+        {
+            protocol = "ADMS";
         }
 
         var device = new Device
@@ -46,7 +52,7 @@ public sealed class DeviceSeed(
             LocationId = hyderabadLocationId,
             IpAddress = ipAddress,
             Port = 4370,
-            Protocol = "SDK",
+            Protocol = protocol.ToUpperInvariant(),
             CommKeySecretName = configuration["Devices:DefaultX2008:CommKeySecretName"],
             IsActive = true,
         };

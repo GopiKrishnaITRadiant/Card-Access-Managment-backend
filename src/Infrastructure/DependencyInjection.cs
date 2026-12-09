@@ -108,6 +108,7 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        builder.Services.AddSingleton<IDeviceCommKeyResolver, ConfigurationCommKeyResolver>();
         builder.Services.AddSingleton<IDeviceSdkClient, EsslSdkDeviceClient>();
         builder.Services.AddHostedService<DeviceJobProcessorService>();
     }

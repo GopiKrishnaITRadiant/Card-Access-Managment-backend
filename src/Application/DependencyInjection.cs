@@ -1,6 +1,7 @@
 using System.Reflection;
 using CardAccessManagement.Application.Auth.Common;
 using CardAccessManagement.Application.Common.Interfaces;
+using CardAccessManagement.Application.Devices.Adms;
 using Microsoft.Extensions.Hosting;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,7 @@ public static class DependencyInjection
 
         builder.Services.AddValidatorsFromAssembly(assembly);
         builder.Services.AddScoped<IAuthSessionService, AuthSessionService>();
+        builder.Services.AddScoped<IAdmsDeviceService, AdmsDeviceService>();
         RegisterHandlers(builder.Services, assembly);
     }
 

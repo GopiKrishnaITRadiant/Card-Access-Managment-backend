@@ -1,34 +1,8 @@
 using CardAccessManagement.Application.Common.Interfaces;
-using CardAccessManagement.Application.Devices.Commands.CreateDevice;
-using CardAccessManagement.Domain.Enums;
+using CardAccessManagement.Application.Devices.Dtos;
 
 namespace CardAccessManagement.Application.Devices.Queries;
 
-public sealed record GetDevicesQuery;
-
-public sealed record GetDeviceUsersQuery(int DeviceId, DeviceUserSyncStatus? SyncStatus = null);
-
-public sealed record DeviceUserStatusDto(
-    int Id,
-    int EmployeeId,
-    string EmployeeCode,
-    string EmployeeName,
-    string DeviceUserId,
-    short Privilege,
-    string SyncStatus,
-    DateTimeOffset? LastSyncedAt);
-
-public sealed record GetDeviceJobsQuery(int DeviceId, DeviceJobStatus? Status = null, int Take = 50);
-
-public sealed record DeviceJobDto(
-    int Id,
-    int DeviceId,
-    string JobType,
-    string Status,
-    int Attempts,
-    string? ErrorMessage,
-    DateTimeOffset RequestedAt,
-    DateTimeOffset? CompletedAt);
 
 public sealed class GetDevicesQueryHandler(IApplicationDbContext context)
     : IQueryHandler<GetDevicesQuery, IReadOnlyList<DeviceDto>>

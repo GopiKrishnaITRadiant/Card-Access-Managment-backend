@@ -4,7 +4,6 @@ using CardAccessManagement.Domain.Entities;
 using CardAccessManagement.Domain.Enums;
 using CardAccessManagement.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -15,7 +14,7 @@ namespace CardAccessManagement.Infrastructure.Devices;
 public sealed class DeviceJobProcessorService(
     IServiceScopeFactory scopeFactory,
     IDeviceSdkClient deviceClient,
-    IConfiguration configuration,
+    IDeviceCommKeyResolver commKeyResolver,
     IOptions<DeviceSyncOptions> options,
     TimeProvider timeProvider,
     ILogger<DeviceJobProcessorService> logger) : BackgroundService
@@ -67,7 +66,8 @@ public sealed class DeviceJobProcessorService(
             .Include(j => j.Device)
             .Where(j => j.Status == DeviceJobStatus.Pending
                      && j.Attempts < _options.MaxAttempts
-                     && j.Device.IsActive)
+                     && j.Device.IsActive
+                     && j.Device.Protocol == "SDK")
             .OrderBy(j => j.RequestedAt)
             .Take(25)
             .ToListAsync(cancellationToken);
@@ -91,7 +91,7 @@ public sealed class DeviceJobProcessorService(
                 device.SerialNumber,
                 device.IpAddress,
                 device.Port,
-                ResolveCommKey(device.CommKeySecretName));
+                commKeyResolver.Resolve(device.CommKeySecretName));
 
             foreach (var job in deviceGroup)
             {
@@ -284,17 +284,6 @@ public sealed class DeviceJobProcessorService(
         }
 
         device.LastLogSyncAt = utcNow;
-    }
-
-    private int ResolveCommKey(string? secretName)
-    {
-        if (string.IsNullOrWhiteSpace(secretName))
-        {
-            return 0;
-        }
-
-        var value = configuration[secretName] ?? configuration[$"DeviceCommKeys:{secretName}"];
-        return int.TryParse(value, out var commKey) ? commKey : 0;
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new()

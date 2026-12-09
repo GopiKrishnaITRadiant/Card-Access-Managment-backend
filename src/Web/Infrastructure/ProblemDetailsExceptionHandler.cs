@@ -1,62 +1,79 @@
 using CardAccessManagement.Application.Common.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.Mvc;
 
 namespace CardAccessManagement.Web.Infrastructure;
 
 /// <summary>
-/// Converts well-known application exceptions into RFC 9110-compliant <see cref="ProblemDetails"/> responses,
-/// mapping <see cref="ValidationException"/> → 400, <see cref="NotFoundException"/> → 404,
-/// <see cref="ConflictException"/> → 409, <see cref="UnauthorizedAccessException"/> → 401,
-/// and <see cref="ForbiddenAccessException"/> → 403.
-/// Unrecognised exceptions are not handled and fall through to the default middleware.
+/// Converts application and unhandled exceptions into a unified <see cref="ApiResponse{T}"/>
+/// payload with consistent <c>success</c>, <c>statusCode</c>, <c>message</c>, <c>data</c>,
+/// <c>errors</c>, and <c>traceId</c> fields.
 /// </summary>
-public class ProblemDetailsExceptionHandler : IExceptionHandler
+public class ProblemDetailsExceptionHandler(ILogger<ProblemDetailsExceptionHandler> logger) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
-        var (statusCode, problemDetails) = exception switch
+        var traceId = httpContext.TraceIdentifier;
+
+        var (statusCode, response) = exception switch
         {
-            ValidationException ve => (StatusCodes.Status400BadRequest, (ProblemDetails)new ValidationProblemDetails(ve.Errors)
-            {
-                Status = StatusCodes.Status400BadRequest,
-                Type = "https://tools.ietf.org/html/rfc9110#section-15.5.1"
-            }),
-            NotFoundException ne => (StatusCodes.Status404NotFound, new ProblemDetails
-            {
-                Status = StatusCodes.Status404NotFound,
-                Type = "https://tools.ietf.org/html/rfc9110#section-15.5.5",
-                Title = "The specified resource was not found.",
-                Detail = ne.Message
-            }),
-            ConflictException ce => (StatusCodes.Status409Conflict, new ProblemDetails
-            {
-                Status = StatusCodes.Status409Conflict,
-                Type = "https://tools.ietf.org/html/rfc9110#section-15.5.10",
-                Title = "A conflict occurred with the current state of the resource.",
-                Detail = ce.Message
-            }),
-            UnauthorizedAccessException uae => (StatusCodes.Status401Unauthorized, new ProblemDetails
-            {
-                Status = StatusCodes.Status401Unauthorized,
-                Title = "Unauthorized",
-                Detail = string.IsNullOrWhiteSpace(uae.Message) ? null : uae.Message,
-                Type = "https://tools.ietf.org/html/rfc9110#section-15.5.2"
-            }),
-            ForbiddenAccessException fae => (StatusCodes.Status403Forbidden, new ProblemDetails
-            {
-                Status = StatusCodes.Status403Forbidden,
-                Title = "Forbidden",
-                Detail = string.IsNullOrWhiteSpace(fae.Message) ? null : fae.Message,
-                Type = "https://tools.ietf.org/html/rfc9110#section-15.5.4"
-            }),
-            _ => (-1, null)
+            ValidationException ve => (
+                StatusCodes.Status400BadRequest,
+                ApiResponse.Fail(
+                    StatusCodes.Status400BadRequest,
+                    ve.Message,
+                    ve.Errors,
+                    traceId)),
+
+            BadHttpRequestException => (
+                StatusCodes.Status400BadRequest,
+                ApiResponse.Fail(
+                    StatusCodes.Status400BadRequest,
+                    "The request body is invalid or malformed.",
+                    traceId: traceId)),
+
+            NotFoundException ne => (
+                StatusCodes.Status404NotFound,
+                ApiResponse.Fail(
+                    StatusCodes.Status404NotFound,
+                    string.IsNullOrWhiteSpace(ne.Message) ? "The specified resource was not found." : ne.Message,
+                    traceId: traceId)),
+
+            ConflictException ce => (
+                StatusCodes.Status409Conflict,
+                ApiResponse.Fail(
+                    StatusCodes.Status409Conflict,
+                    string.IsNullOrWhiteSpace(ce.Message) ? "A conflict occurred with the current state of the resource." : ce.Message,
+                    traceId: traceId)),
+
+            UnauthorizedAccessException uae => (
+                StatusCodes.Status401Unauthorized,
+                ApiResponse.Fail(
+                    StatusCodes.Status401Unauthorized,
+                    string.IsNullOrWhiteSpace(uae.Message) ? "Unauthorized." : uae.Message,
+                    traceId: traceId)),
+
+            ForbiddenAccessException fae => (
+                StatusCodes.Status403Forbidden,
+                ApiResponse.Fail(
+                    StatusCodes.Status403Forbidden,
+                    string.IsNullOrWhiteSpace(fae.Message) ? "Forbidden." : fae.Message,
+                    traceId: traceId)),
+
+            _ => (
+                StatusCodes.Status500InternalServerError,
+                ApiResponse.Fail(
+                    StatusCodes.Status500InternalServerError,
+                    "An unexpected error occurred.",
+                    traceId: traceId))
         };
 
-        if (problemDetails is null) return false;
+        if (statusCode == StatusCodes.Status500InternalServerError)
+        {
+            logger.LogError(exception, "Unhandled exception (TraceId: {TraceId})", traceId);
+        }
 
         httpContext.Response.StatusCode = statusCode;
-        await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
+        await httpContext.Response.WriteAsJsonAsync(response, cancellationToken);
         return true;
     }
 }

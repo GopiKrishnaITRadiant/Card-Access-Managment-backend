@@ -1,3 +1,4 @@
+using Azure.Core;
 using CardAccessManagement.Application.Auth.Common;
 using CardAccessManagement.Application.Auth.Login;
 using CardAccessManagement.Application.Auth.Logout;
@@ -16,25 +17,25 @@ public class Auth : IEndpointGroup
     {
         groupBuilder.MapPost(Login, "login")
             .AllowAnonymous()
-            .ProducesValidationProblem()
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .Produces<ApiResponse<object?>>(StatusCodes.Status400BadRequest)
+            .Produces<ApiResponse<object?>>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiResponse<object?>>(StatusCodes.Status403Forbidden);
 
         groupBuilder.MapPost(Refresh, "refresh")
             .AllowAnonymous()
-            .ProducesValidationProblem()
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .Produces<ApiResponse<object?>>(StatusCodes.Status400BadRequest)
+            .Produces<ApiResponse<object?>>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiResponse<object?>>(StatusCodes.Status403Forbidden);
 
         groupBuilder.MapPost(Logout, "logout")
             .AllowAnonymous()
-            .ProducesValidationProblem();
+            .Produces<ApiResponse<object?>>(StatusCodes.Status400BadRequest);
 
         groupBuilder.MapPost(MicrosoftLogin, "microsoft")
             .AllowAnonymous()
-            .ProducesValidationProblem()
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .Produces<ApiResponse<object?>>(StatusCodes.Status400BadRequest)
+            .Produces<ApiResponse<object?>>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiResponse<object?>>(StatusCodes.Status403Forbidden);
 
         groupBuilder.MapGet(Me, "me")
             .RequireAuthorization();
@@ -42,7 +43,7 @@ public class Auth : IEndpointGroup
 
     [EndpointSummary("Sign in with email and password")]
     [EndpointDescription("Authenticates a local AppUser and issues a JWT access token and rotating refresh token.")]
-    public static async Task<Ok<AuthResponse>> Login(
+    public static async Task<Ok<ApiResponse<AuthResponse>>> Login(
         [FromBody] LoginRequest request,
         HttpContext httpContext,
         ICommandHandler<AppUserLoginCommand, AuthResponse> handler,
@@ -54,13 +55,20 @@ public class Auth : IEndpointGroup
             GetClientIp(httpContext),
             GetUserAgent(httpContext));
 
-        var response = await handler.Handle(command, cancellationToken);
-        return TypedResults.Ok(response);
+        var result = await handler.Handle(command, cancellationToken);
+        httpContext.Response.Cookies.Append("refreshToken", result.RefreshToken, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+            Expires = result.RefreshTokenExpiresAt
+        });
+        return TypedResults.Ok(ApiResponse.Ok(result, "Signed in successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
     }
 
     [EndpointSummary("Refresh access token")]
     [EndpointDescription("Validates and rotates a refresh token, issuing a new JWT access token and refresh token pair.")]
-    public static async Task<Ok<AuthResponse>> Refresh(
+    public static async Task<Ok<ApiResponse<AuthResponse>>> Refresh(
         [FromBody] RefreshTokenRequest request,
         HttpContext httpContext,
         ICommandHandler<RefreshTokenCommand, AuthResponse> handler,
@@ -71,13 +79,13 @@ public class Auth : IEndpointGroup
             GetClientIp(httpContext),
             GetUserAgent(httpContext));
 
-        var response = await handler.Handle(command, cancellationToken);
-        return TypedResults.Ok(response);
+        var result = await handler.Handle(command, cancellationToken);
+        return TypedResults.Ok(ApiResponse.Ok(result, "Token refreshed successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
     }
 
     [EndpointSummary("Log out and revoke refresh token")]
     [EndpointDescription("Revokes the supplied refresh token, or all active sessions for that user when RevokeAllSessions is true.")]
-    public static async Task<NoContent> Logout(
+    public static async Task<Ok<ApiResponse<object?>>> Logout(
         [FromBody] LogoutRequest request,
         HttpContext httpContext,
         ICommandHandler<LogoutCommand> handler,
@@ -89,12 +97,12 @@ public class Auth : IEndpointGroup
             GetClientIp(httpContext));
 
         await handler.Handle(command, cancellationToken);
-        return TypedResults.NoContent();
+        return TypedResults.Ok(ApiResponse.OkMessage("Logged out successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
     }
 
     [EndpointSummary("Sign in with Microsoft Entra ID")]
     [EndpointDescription("Validates a Microsoft Entra ID token and issues an application JWT access token and refresh token.")]
-    public static async Task<Ok<AuthResponse>> MicrosoftLogin(
+    public static async Task<Ok<ApiResponse<AuthResponse>>> MicrosoftLogin(
         [FromBody] MicrosoftLoginRequest request,
         HttpContext httpContext,
         ICommandHandler<MicrosoftLoginCommand, AuthResponse> handler,
@@ -105,18 +113,19 @@ public class Auth : IEndpointGroup
             GetClientIp(httpContext),
             GetUserAgent(httpContext));
 
-        var response = await handler.Handle(command, cancellationToken);
-        return TypedResults.Ok(response);
+        var result = await handler.Handle(command, cancellationToken);
+        return TypedResults.Ok(ApiResponse.Ok(result, "Signed in with Microsoft successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
     }
 
     [EndpointSummary("Get current authenticated user")]
     [EndpointDescription("Returns the profile of the currently authenticated AppUser.")]
-    public static async Task<Ok<AuthUserDto>> Me(
+    public static async Task<Ok<ApiResponse<AuthUserDto>>> Me(
+        HttpContext httpContext,
         IQueryHandler<GetCurrentUserQuery, AuthUserDto> handler,
         CancellationToken cancellationToken)
     {
         var user = await handler.Handle(new GetCurrentUserQuery(), cancellationToken);
-        return TypedResults.Ok(user);
+        return TypedResults.Ok(ApiResponse.Ok(user, "Current user retrieved successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
     }
 
     private static string? GetClientIp(HttpContext httpContext) =>

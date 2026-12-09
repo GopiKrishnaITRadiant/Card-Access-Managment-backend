@@ -17,7 +17,7 @@ public interface IApplicationDbContext
     DbSet<Device> Devices { get; }
     DbSet<DeviceJob> DeviceJobs { get; }
     DbSet<DeviceUser> DeviceUsers { get; }
-    DbSet<Employee> Employees { get; }
+    DbSet<global::CardAccessManagement.Domain.Entities.Employee> Employees { get; }
     DbSet<EmployeeCard> EmployeeCards { get; }
     DbSet<EmploymentType> EmploymentTypes { get; }
     DbSet<Grade> Grades { get; }
