@@ -176,7 +176,7 @@ public sealed class EsslSdkDeviceClient(
                 var localPunch = new DateTime(year, month, day, hour, minute, second, DateTimeKind.Local);
                 records.Add(new DevicePunchRecord(
                     enrollNumber,
-                    new DateTimeOffset(localPunch),
+                    new DateTimeOffset(localPunch).ToUniversalTime(),
                     (short)verifyMode,
                     (short)inOutMode));
             }

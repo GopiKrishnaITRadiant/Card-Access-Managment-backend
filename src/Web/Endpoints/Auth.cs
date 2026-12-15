@@ -8,6 +8,8 @@ using CardAccessManagement.Application.Auth.Refresh;
 using CardAccessManagement.Application.Common.Interfaces;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using CardAccessManagement.Web.Common;
+
 
 namespace CardAccessManagement.Web.Endpoints;
 
@@ -67,36 +69,59 @@ public class Auth : IEndpointGroup
     }
 
     [EndpointSummary("Refresh access token")]
-    [EndpointDescription("Validates and rotates a refresh token, issuing a new JWT access token and refresh token pair.")]
-    public static async Task<Ok<ApiResponse<AuthResponse>>> Refresh(
-        [FromBody] RefreshTokenRequest request,
-        HttpContext httpContext,
-        ICommandHandler<RefreshTokenCommand, AuthResponse> handler,
-        CancellationToken cancellationToken)
+    [EndpointDescription("Validates and rotates the refresh token stored in the refreshToken cookie.")]
+    public static async Task<Results<
+    Ok<ApiResponse<AuthResponse>>,
+    UnauthorizedHttpResult>> Refresh(
+    HttpContext httpContext,
+    IWebHostEnvironment environment,
+    ICommandHandler<RefreshTokenCommand, AuthResponse> handler,
+    CancellationToken cancellationToken)
     {
-        var command = new RefreshTokenCommand(
-            request.RefreshToken,
-            GetClientIp(httpContext),
-            GetUserAgent(httpContext));
+        var refreshToken = httpContext.Request.Cookies["refreshToken"];
 
+        if (string.IsNullOrWhiteSpace(refreshToken))
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var command = new RefreshTokenCommand(refreshToken, GetClientIp(httpContext), GetUserAgent(httpContext));
         var result = await handler.Handle(command, cancellationToken);
+
+        httpContext.Response.Cookies.Append("refreshToken", result.RefreshToken, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+            Expires = result.RefreshTokenExpiresAt,
+            IsEssential = true
+        });
+
         return TypedResults.Ok(ApiResponse.Ok(result, "Token refreshed successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
     }
 
     [EndpointSummary("Log out and revoke refresh token")]
     [EndpointDescription("Revokes the supplied refresh token, or all active sessions for that user when RevokeAllSessions is true.")]
-    public static async Task<Ok<ApiResponse<object?>>> Logout(
-        [FromBody] LogoutRequest request,
-        HttpContext httpContext,
-        ICommandHandler<LogoutCommand> handler,
-        CancellationToken cancellationToken)
-    {
-        var command = new LogoutCommand(
-            request.RefreshToken,
-            request.RevokeAllSessions,
-            GetClientIp(httpContext));
 
-        await handler.Handle(command, cancellationToken);
+    public static async Task<Ok<ApiResponse<object?>>> Logout(
+    HttpContext httpContext,
+    ICommandHandler<LogoutCommand> handler,
+    IWebHostEnvironment environment,
+    CancellationToken cancellationToken)
+    {
+        var refreshToken = httpContext.Request.Cookies["refreshToken"];
+
+        if (!string.IsNullOrWhiteSpace(refreshToken))
+        {
+            var command = new LogoutCommand(
+                refreshToken,
+                false,
+                GetClientIp(httpContext));
+
+            await handler.Handle(command, cancellationToken);
+        }
+
+        httpContext.Response.Cookies.Delete("refreshToken", CookieOptionsHelper.ClearRefreshToken(isProduction: environment.IsProduction()));
         return TypedResults.Ok(ApiResponse.OkMessage("Logged out successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
     }
 

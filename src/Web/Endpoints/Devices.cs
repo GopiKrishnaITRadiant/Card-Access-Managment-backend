@@ -6,9 +6,13 @@ using CardAccessManagement.Application.Devices.Commands.TestConnection;
 using CardAccessManagement.Application.Devices.Commands.UpdateDevice;
 using CardAccessManagement.Application.Devices.Dtos;
 using CardAccessManagement.Application.Devices.Queries;
+using CardAccessManagement.Application.Devices.Queries.GetDeviceUsersQuery;
+using CardAccessManagement.Application.Devices.Queries.GetDeviceJobs;
 using CardAccessManagement.Domain.Enums;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using CardAccessManagement.Domain.Constants;
 
 namespace CardAccessManagement.Web.Endpoints;
 
@@ -16,7 +20,8 @@ public class Devices : IEndpointGroup
 {
     public static void Map(RouteGroupBuilder groupBuilder)
     {
-        groupBuilder.RequireAuthorization();
+        groupBuilder.RequireAuthorization()
+            .RequireAuthorization(policy=>policy.RequireRole(Roles.ITAdmin));
 
         groupBuilder.MapGet(GetDevices);
 
@@ -44,6 +49,9 @@ public class Devices : IEndpointGroup
             .Produces<ApiResponse<object?>>(StatusCodes.Status404NotFound);
 
         groupBuilder.MapGet(GetDeviceJobs, "{deviceId:int}/jobs")
+            .Produces<ApiResponse<object?>>(StatusCodes.Status404NotFound);
+
+        groupBuilder.MapGet(GetDeviceLogs, "{deviceId:int}/logs")
             .Produces<ApiResponse<object?>>(StatusCodes.Status404NotFound);
     }
 
@@ -154,6 +162,22 @@ public class Devices : IEndpointGroup
             new GetDeviceJobsQuery(deviceId, status, take <= 0 ? 50 : take),
             cancellationToken);
         return TypedResults.Ok(ApiResponse.Ok(jobs, "Device jobs retrieved successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
+    }
+
+    [EndpointSummary("Get synced attendance punch logs for a device")]
+    public static async Task<Ok<ApiResponse<IReadOnlyList<DevicePunchLogDto>>>> GetDeviceLogs(
+        [FromRoute] int deviceId,
+        [FromQuery] DateTimeOffset? from,
+        [FromQuery] DateTimeOffset? to,
+        [FromQuery] int take,
+        HttpContext httpContext,
+        IQueryHandler<GetDevicePunchLogsQuery, IReadOnlyList<DevicePunchLogDto>> handler,
+        CancellationToken cancellationToken)
+    {
+        var logs = await handler.Handle(
+            new GetDevicePunchLogsQuery(deviceId, from, to, take <= 0 ? 100 : take),
+            cancellationToken);
+        return TypedResults.Ok(ApiResponse.Ok(logs, "Device punch logs retrieved successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
     }
 }
 

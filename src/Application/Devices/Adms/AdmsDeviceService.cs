@@ -337,7 +337,7 @@ public sealed class AdmsDeviceService(
 
             results.Add(new DevicePunchRecord(
                 parts[0].Trim(),
-                new DateTimeOffset(localTime),
+                new DateTimeOffset(localTime).ToUniversalTime(),
                 verifyMode,
                 inOutState));
         }

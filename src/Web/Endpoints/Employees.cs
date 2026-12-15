@@ -12,7 +12,7 @@ public class Employees : IEndpointGroup
 {
     public static void Map(RouteGroupBuilder groupBuilder)
     {
-        // groupBuilder.RequireAuthorization();
+        groupBuilder.RequireAuthorization();
 
         groupBuilder.MapPost(CreateEmployee)
             .Produces<ApiResponse<object?>>(StatusCodes.Status400BadRequest)
