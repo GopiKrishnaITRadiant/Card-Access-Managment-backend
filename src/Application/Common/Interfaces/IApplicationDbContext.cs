@@ -1,9 +1,11 @@
 using CardAccessManagement.Domain.Entities;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace CardAccessManagement.Application.Common.Interfaces;
 
 public interface IApplicationDbContext
 {
+    DatabaseFacade Database { get; }
     DbSet<AppUser> AppUsers { get; }
     DbSet<Category> Categories { get; }
     DbSet<Company> Companies { get; }

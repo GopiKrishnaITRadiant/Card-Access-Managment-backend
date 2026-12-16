@@ -1,3 +1,5 @@
+using FluentValidation;
+
 namespace CardAccessManagement.Application.Auth.Refresh;
 
 public sealed class RefreshTokenCommandValidator : AbstractValidator<RefreshTokenCommand>

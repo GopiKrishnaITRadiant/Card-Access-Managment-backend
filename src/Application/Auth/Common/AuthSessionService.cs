@@ -69,7 +69,6 @@ public sealed class AuthSessionService(
         user.EmployeeId,
         user.TeamId,
         user.IsLocalUser,
-        user.IsEntraUser,
         user.IsEmailVerified,
         user.LastLoginAt);
 

@@ -17,13 +17,13 @@ public class IClock : IEndpointGroup
         groupBuilder.AllowAnonymous();
 
         groupBuilder.MapGet(Handshake, "cdata")
-            .ExcludeFromDescription();
+            .ExcludeFromDescription().AllowAnonymous();
 
         groupBuilder.MapPost(ReceiveData, "cdata")
-            .ExcludeFromDescription();
+            .ExcludeFromDescription().AllowAnonymous();
 
         groupBuilder.MapGet(GetCommands, "getrequest")
-            .ExcludeFromDescription();
+            .ExcludeFromDescription().AllowAnonymous();
 
         groupBuilder.MapPost(CommandAck, "devicecmd")
             .ExcludeFromDescription();
@@ -31,18 +31,28 @@ public class IClock : IEndpointGroup
 
     public static async Task<IResult> Handshake(
         [FromQuery(Name = "SN")] string? sn,
+        HttpContext httpContext,
         IAdmsDeviceService admsService,
+        ILogger<IClock> logger,
         CancellationToken cancellationToken)
     {
+        var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
+
         if (string.IsNullOrWhiteSpace(sn))
         {
+            logger.LogWarning("[ADMS Handshake] Missing SN from {RemoteIp}. Returning UNKNOWN DEVICE.", remoteIp);
             return UnknownDevice();
         }
 
         var response = await admsService.GetHandshakeOptionsAsync(sn, cancellationToken);
-        return response is null
-            ? UnknownDevice()
-            : Results.Text(response, "text/plain", Encoding.UTF8);
+        if (response is null)
+        {
+            logger.LogWarning("[ADMS Handshake] Unknown or inactive SN={SerialNumber} from {RemoteIp}.", sn, remoteIp);
+            return UnknownDevice();
+        }
+
+        logger.LogInformation("[ADMS Handshake] SN={SerialNumber} RemoteIp={RemoteIp} -> Response:\n{Response}", sn, remoteIp, response);
+        return Results.Text(response, "text/plain", Encoding.UTF8);
     }
 
     public static async Task<IResult> ReceiveData(
@@ -50,54 +60,105 @@ public class IClock : IEndpointGroup
         [FromQuery(Name = "table")] string? table,
         HttpContext httpContext,
         IAdmsDeviceService admsService,
+        ILogger<IClock> logger,
         CancellationToken cancellationToken)
     {
+        var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
+
         if (string.IsNullOrWhiteSpace(sn))
         {
+            logger.LogWarning("[ADMS ReceiveData] Missing SN from {RemoteIp}.", remoteIp);
             return UnknownDevice();
         }
 
         var body = await ReadBodyAsync(httpContext.Request, cancellationToken);
         var response = await admsService.IngestDataAsync(sn, table, body, cancellationToken);
 
-        return response is null
-            ? UnknownDevice()
-            : Results.Text(response, "text/plain", Encoding.UTF8);
+        if (response is null)
+        {
+            logger.LogWarning("[ADMS ReceiveData] Unknown or inactive SN={SerialNumber} Table={Table} from {RemoteIp}.", sn, table, remoteIp);
+            return UnknownDevice();
+        }
+
+        logger.LogInformation(
+            "[ADMS ReceiveData] SN={SerialNumber} Table={Table} RemoteIp={RemoteIp} Body={Body} -> Response={Response}",
+            sn,
+            table,
+            remoteIp,
+            TruncateForLog(body),
+            response);
+
+        return Results.Text(response, "text/plain", Encoding.UTF8);
     }
 
     public static async Task<IResult> GetCommands(
         [FromQuery(Name = "SN")] string? sn,
+        HttpContext httpContext,
         IAdmsDeviceService admsService,
+        ILogger<IClock> logger,
         CancellationToken cancellationToken)
     {
+        var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
+
         if (string.IsNullOrWhiteSpace(sn))
         {
+            logger.LogWarning("[ADMS GetCommands] Missing SN from {RemoteIp}.", remoteIp);
             return UnknownDevice();
         }
 
         var response = await admsService.GetPendingCommandsAsync(sn, cancellationToken);
-        return response is null
-            ? UnknownDevice()
-            : Results.Text(response, "text/plain", Encoding.UTF8);
+        if (response is null)
+        {
+            logger.LogWarning("[ADMS GetCommands] Unknown or inactive SN={SerialNumber} from {RemoteIp}.", sn, remoteIp);
+            return UnknownDevice();
+        }
+
+        logger.LogInformation("[ADMS GetCommands] SN={SerialNumber} RemoteIp={RemoteIp} -> Response:\n{Response}", sn, remoteIp, response);
+        return Results.Text(response, "text/plain", Encoding.UTF8);
     }
 
     public static async Task<IResult> CommandAck(
         [FromQuery(Name = "SN")] string? sn,
         HttpContext httpContext,
         IAdmsDeviceService admsService,
+        ILogger<IClock> logger,
         CancellationToken cancellationToken)
     {
+        var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
+
         if (string.IsNullOrWhiteSpace(sn))
         {
+            logger.LogWarning("[ADMS CommandAck] Missing SN from {RemoteIp}.", remoteIp);
             return UnknownDevice();
         }
 
         var body = await ReadBodyAsync(httpContext.Request, cancellationToken);
         var response = await admsService.ProcessCommandAckAsync(sn, body, cancellationToken);
 
-        return response is null
-            ? UnknownDevice()
-            : Results.Text(response, "text/plain", Encoding.UTF8);
+        if (response is null)
+        {
+            logger.LogWarning("[ADMS CommandAck] Unknown or inactive SN={SerialNumber} from {RemoteIp}.", sn, remoteIp);
+            return UnknownDevice();
+        }
+
+        logger.LogInformation(
+            "[ADMS CommandAck] SN={SerialNumber} RemoteIp={RemoteIp} Body={Body} -> Response={Response}",
+            sn,
+            remoteIp,
+            TruncateForLog(body),
+            response);
+
+        return Results.Text(response, "text/plain", Encoding.UTF8);
+    }
+
+    private static string TruncateForLog(string value, int maxLength = 500)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "<empty>";
+        }
+
+        return value.Length <= maxLength ? value : $"{value[..maxLength]}...(truncated)";
     }
 
     private static IResult UnknownDevice() =>

@@ -16,6 +16,5 @@ public sealed record AuthUserDto(
     int? EmployeeId,
     int? TeamId,
     bool IsLocalUser,
-    bool IsEntraUser,
     bool IsEmailVerified,
     DateTimeOffset? LastLoginAt);

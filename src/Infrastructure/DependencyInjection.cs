@@ -46,9 +46,6 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        builder.Services.AddOptions<MicrosoftEntraOptions>()
-            .BindConfiguration(MicrosoftEntraOptions.SectionName);
-
         var jwtOptions = builder.Configuration
             .GetSection(JwtOptions.SectionName)
             .Get<JwtOptions>() ?? new JwtOptions();
@@ -101,7 +98,6 @@ public static class DependencyInjection
         builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
         builder.Services.AddScoped<IPasswordHasher, AppUserPasswordHasher>();
         builder.Services.AddSingleton<ITokenService, JwtTokenService>();
-        builder.Services.AddSingleton<IMicrosoftTokenValidator, MicrosoftEntraTokenValidator>();
 
         builder.Services.AddOptions<DeviceSyncOptions>()
             .BindConfiguration(DeviceSyncOptions.SectionName)

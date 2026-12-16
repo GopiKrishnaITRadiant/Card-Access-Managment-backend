@@ -42,7 +42,7 @@ public sealed class AppUserLoginCommandHandler(
         if (!user.IsLocalUser || string.IsNullOrWhiteSpace(user.PasswordHash))
         {
             throw new ForbiddenAccessException(
-                "Password sign-in is not enabled for this account. Please sign in with Microsoft.");
+                "Password sign-in is not enabled for this account.");
         }
 
         if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > utcNow)

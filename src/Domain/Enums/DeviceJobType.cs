@@ -6,4 +6,5 @@ public enum DeviceJobType
     DeleteUser,
     DisableUser,
     SyncLogs,
+    PullUsers,
 }

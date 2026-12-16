@@ -1,3 +1,5 @@
+using System.Text;
+using CardAccessManagement.Application.Devices.Adms;
 using CardAccessManagement.Infrastructure.Data;
 using CardAccessManagement.Infrastructure.Data.Seeding;
 using Scalar.AspNetCore;
@@ -23,6 +25,9 @@ builder.AddKeyVaultIfConfigured();
 builder.AddApplicationServices();
 builder.AddInfrastructureServices();
 builder.AddWebServices();
+
+// NEW: only add this if IAdmsDeviceService isn't already registered elsewhere
+builder.Services.AddScoped<IAdmsDeviceService, AdmsDeviceService>();
 
 var app = builder.Build();
 
@@ -54,6 +59,43 @@ else
 
 // app.UseHttpsRedirection();
 
+app.Use(async (context, next) =>
+{
+    var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("IncomingHttp");
+    var remoteIp = context.Connection.RemoteIpAddress?.ToString();
+    var method = context.Request.Method;
+    var path = context.Request.Path.Value;
+    var query = context.Request.QueryString.Value;
+
+    await next();
+
+    logger.LogInformation(
+        "[HTTP] {RemoteIp} -> {Method} {Path}{Query} => {StatusCode}",
+        remoteIp,
+        method,
+        path,
+        query,
+        context.Response.StatusCode);
+});
+
+// NEW: ADMS devices call /iclock/cdata.aspx etc. Strip ".aspx" BEFORE routing.
+// (The logger above runs first, so your logs still show the original path.)
+app.Use(async (context, next) =>
+{
+    var path = context.Request.Path.Value;
+    if (path is not null &&
+        path.StartsWith("/iclock/", StringComparison.OrdinalIgnoreCase) &&
+        path.EndsWith(".aspx", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Request.Path = path[..^5];
+    }
+
+    await next();
+});
+
+// NEW: explicit routing so the rewrite above takes effect
+app.UseRouting();
+
 app.UseExceptionHandler(options => { });
 
 app.UseStatusCodePages(async statusCodeContext =>
@@ -69,6 +111,7 @@ app.UseStatusCodePages(async statusCodeContext =>
 
     var message = statusCode switch
     {
+        StatusCodes.Status400BadRequest => "Invalid request parameters.",
         StatusCodes.Status401Unauthorized => "Authentication is required.",
         StatusCodes.Status403Forbidden =>
             "You do not have permission to perform this action.",

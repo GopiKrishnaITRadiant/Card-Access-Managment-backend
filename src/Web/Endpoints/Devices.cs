@@ -1,5 +1,6 @@
 using CardAccessManagement.Application.Common.Interfaces;
 using CardAccessManagement.Application.Devices.Commands.CreateDevice;
+using CardAccessManagement.Application.Devices.Commands.PullUsers;
 using CardAccessManagement.Application.Devices.Commands.SyncEmployees;
 using CardAccessManagement.Application.Devices.Commands.SyncLogs;
 using CardAccessManagement.Application.Devices.Commands.TestConnection;
@@ -21,7 +22,7 @@ public class Devices : IEndpointGroup
     public static void Map(RouteGroupBuilder groupBuilder)
     {
         groupBuilder.RequireAuthorization()
-            .RequireAuthorization(policy=>policy.RequireRole(Roles.ITAdmin));
+            .RequireAuthorization(policy => policy.RequireRole(Roles.ITAdmin));
 
         groupBuilder.MapGet(GetDevices);
 
@@ -39,6 +40,10 @@ public class Devices : IEndpointGroup
             .Produces<ApiResponse<object?>>(StatusCodes.Status409Conflict);
 
         groupBuilder.MapPost(SyncLogs, "{deviceId:int}/sync-logs")
+            .Produces<ApiResponse<object?>>(StatusCodes.Status404NotFound)
+            .Produces<ApiResponse<object?>>(StatusCodes.Status409Conflict);
+
+        groupBuilder.MapPost(PullUsers, "{deviceId:int}/pull-users")
             .Produces<ApiResponse<object?>>(StatusCodes.Status404NotFound)
             .Produces<ApiResponse<object?>>(StatusCodes.Status409Conflict);
 
@@ -99,18 +104,28 @@ public class Devices : IEndpointGroup
         return TypedResults.Ok(ApiResponse.Ok(device, "Device updated successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
     }
 
-    [EndpointSummary("Sync selected employees to a biometric device")]
-    [EndpointDescription("Maps selected active employees to DeviceUsers and queues asynchronous UpsertUser jobs for the device worker.")]
+    [EndpointSummary("Sync selected employees with card numbers to a biometric device")]
+    [EndpointDescription("Validates each card number against active employees, saves it as a Pending card, maps the employees to DeviceUsers and queues asynchronous UpsertUser jobs for the device worker.")]
     public static async Task<Accepted<ApiResponse<SyncEmployeesToDeviceResponse>>> SyncEmployees(
-        [FromRoute] int deviceId,
-        [FromBody] SyncEmployeesToDeviceRequest request,
-        HttpContext httpContext,
-        ICommandHandler<SyncEmployeesToDeviceCommand, SyncEmployeesToDeviceResponse> handler,
-        CancellationToken cancellationToken)
+    [FromRoute] int deviceId,
+    [FromBody] SyncEmployeesToDeviceRequest request,
+    HttpContext httpContext,
+    ICommandHandler<SyncEmployeesToDeviceCommand, SyncEmployeesToDeviceResponse> handler,
+    CancellationToken cancellationToken)
     {
-        var command = new SyncEmployeesToDeviceCommand(deviceId, request.EmployeeIds, request.Privilege);
+        var command = new SyncEmployeesToDeviceCommand(
+            deviceId,
+            request.Employees,
+            request.Privilege);
+
         var result = await handler.Handle(command, cancellationToken);
-        var response = ApiResponse.Ok(result, "Employee sync jobs queued successfully.", StatusCodes.Status202Accepted, httpContext.TraceIdentifier);
+
+        var response = ApiResponse.Ok(
+            result,
+            "Employee sync jobs queued successfully.",
+            StatusCodes.Status202Accepted,
+            httpContext.TraceIdentifier);
+
         return TypedResults.Accepted($"/api/Devices/{deviceId}/jobs", response);
     }
 
@@ -123,6 +138,19 @@ public class Devices : IEndpointGroup
     {
         var result = await handler.Handle(new QueueSyncDeviceLogsCommand(deviceId), cancellationToken);
         var response = ApiResponse.Ok(result, "Device log sync job queued successfully.", StatusCodes.Status202Accepted, httpContext.TraceIdentifier);
+        return TypedResults.Accepted($"/api/Devices/{deviceId}/jobs", response);
+    }
+
+    [EndpointSummary("Queue existing user pull from a biometric device")]
+    [EndpointDescription("Queues an ADMS DATA QUERY USERINFO command so the device uploads enrolled user records to /iclock/cdata.")]
+    public static async Task<Accepted<ApiResponse<QueuePullDeviceUsersResponse>>> PullUsers(
+        [FromRoute] int deviceId,
+        HttpContext httpContext,
+        ICommandHandler<QueuePullDeviceUsersCommand, QueuePullDeviceUsersResponse> handler,
+        CancellationToken cancellationToken)
+    {
+        var result = await handler.Handle(new QueuePullDeviceUsersCommand(deviceId), cancellationToken);
+        var response = ApiResponse.Ok(result, "Device user pull job queued successfully.", StatusCodes.Status202Accepted, httpContext.TraceIdentifier);
         return TypedResults.Accepted($"/api/Devices/{deviceId}/jobs", response);
     }
 
@@ -153,13 +181,13 @@ public class Devices : IEndpointGroup
     public static async Task<Ok<ApiResponse<IReadOnlyList<DeviceJobDto>>>> GetDeviceJobs(
         [FromRoute] int deviceId,
         [FromQuery] DeviceJobStatus? status,
-        [FromQuery] int take,
+        [FromQuery] int? take,
         HttpContext httpContext,
         IQueryHandler<GetDeviceJobsQuery, IReadOnlyList<DeviceJobDto>> handler,
         CancellationToken cancellationToken)
     {
         var jobs = await handler.Handle(
-            new GetDeviceJobsQuery(deviceId, status, take <= 0 ? 50 : take),
+            new GetDeviceJobsQuery(deviceId, status, take is null or <= 0 ? 50 : take.Value),
             cancellationToken);
         return TypedResults.Ok(ApiResponse.Ok(jobs, "Device jobs retrieved successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
     }
@@ -169,13 +197,13 @@ public class Devices : IEndpointGroup
         [FromRoute] int deviceId,
         [FromQuery] DateTimeOffset? from,
         [FromQuery] DateTimeOffset? to,
-        [FromQuery] int take,
+        [FromQuery] int? take,
         HttpContext httpContext,
         IQueryHandler<GetDevicePunchLogsQuery, IReadOnlyList<DevicePunchLogDto>> handler,
         CancellationToken cancellationToken)
     {
         var logs = await handler.Handle(
-            new GetDevicePunchLogsQuery(deviceId, from, to, take <= 0 ? 100 : take),
+            new GetDevicePunchLogsQuery(deviceId, from, to, take is null or <= 0 ? 100 : take.Value),
             cancellationToken);
         return TypedResults.Ok(ApiResponse.Ok(logs, "Device punch logs retrieved successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
     }
@@ -189,7 +217,3 @@ public sealed record UpdateDeviceRequest(
     string Protocol,
     string? CommKeySecretName,
     bool IsActive);
-
-public sealed record SyncEmployeesToDeviceRequest(
-    IReadOnlyCollection<int> EmployeeIds,
-    short Privilege = 0);

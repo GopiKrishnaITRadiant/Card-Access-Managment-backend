@@ -51,7 +51,6 @@ public sealed class BootstrapAdminSeeder(
             Role = AppUserRole.ITAdmin,
             IsActive = true,
             IsLocalUser = true,
-            IsEntraUser = false,
             IsEmailVerified = false,
             FailedLoginAttempts = 0
         };

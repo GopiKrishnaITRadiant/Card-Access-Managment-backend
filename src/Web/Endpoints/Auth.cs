@@ -1,9 +1,7 @@
-using Azure.Core;
 using CardAccessManagement.Application.Auth.Common;
 using CardAccessManagement.Application.Auth.Login;
 using CardAccessManagement.Application.Auth.Logout;
 using CardAccessManagement.Application.Auth.Me;
-using CardAccessManagement.Application.Auth.MicrosoftLogin;
 using CardAccessManagement.Application.Auth.Refresh;
 using CardAccessManagement.Application.Common.Interfaces;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -32,12 +30,6 @@ public class Auth : IEndpointGroup
         groupBuilder.MapPost(Logout, "logout")
             .AllowAnonymous()
             .Produces<ApiResponse<object?>>(StatusCodes.Status400BadRequest);
-
-        groupBuilder.MapPost(MicrosoftLogin, "microsoft")
-            .AllowAnonymous()
-            .Produces<ApiResponse<object?>>(StatusCodes.Status400BadRequest)
-            .Produces<ApiResponse<object?>>(StatusCodes.Status401Unauthorized)
-            .Produces<ApiResponse<object?>>(StatusCodes.Status403Forbidden);
 
         groupBuilder.MapGet(Me, "me")
             .RequireAuthorization();
@@ -125,23 +117,6 @@ public class Auth : IEndpointGroup
         return TypedResults.Ok(ApiResponse.OkMessage("Logged out successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
     }
 
-    [EndpointSummary("Sign in with Microsoft Entra ID")]
-    [EndpointDescription("Validates a Microsoft Entra ID token and issues an application JWT access token and refresh token.")]
-    public static async Task<Ok<ApiResponse<AuthResponse>>> MicrosoftLogin(
-        [FromBody] MicrosoftLoginRequest request,
-        HttpContext httpContext,
-        ICommandHandler<MicrosoftLoginCommand, AuthResponse> handler,
-        CancellationToken cancellationToken)
-    {
-        var command = new MicrosoftLoginCommand(
-            request.IdToken,
-            GetClientIp(httpContext),
-            GetUserAgent(httpContext));
-
-        var result = await handler.Handle(command, cancellationToken);
-        return TypedResults.Ok(ApiResponse.Ok(result, "Signed in with Microsoft successfully.", StatusCodes.Status200OK, httpContext.TraceIdentifier));
-    }
-
     [EndpointSummary("Get current authenticated user")]
     [EndpointDescription("Returns the profile of the currently authenticated AppUser.")]
     public static async Task<Ok<ApiResponse<AuthUserDto>>> Me(
@@ -165,5 +140,3 @@ public sealed record LoginRequest(string Email, string Password);
 public sealed record RefreshTokenRequest(string RefreshToken);
 
 public sealed record LogoutRequest(string RefreshToken, bool RevokeAllSessions = false);
-
-public sealed record MicrosoftLoginRequest(string IdToken);

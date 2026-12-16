@@ -35,9 +35,9 @@ public sealed class AdmsDeviceService(
         return string.Join(
             "\r\n",
             $"GET OPTION FROM: {device.SerialNumber}",
-            "Stamp=9999",
-            "OpStamp=9999",
-            "PhotoStamp=9999",
+            "Stamp=0",
+            "OpStamp=0",
+            "PhotoStamp=0",
             "ErrorDelay=30",
             "Delay=10",
             "TransTimes=00:00;14:00",
@@ -57,6 +57,12 @@ public sealed class AdmsDeviceService(
         if (device is null)
         {
             return null;
+        }
+
+        if (string.Equals(table, "OPERLOG", StringComparison.OrdinalIgnoreCase))
+        {
+            var syncedUsers = await IngestOperationalUsersAsync(device.Id, body, cancellationToken);
+            return $"OK: {syncedUsers}";
         }
 
         if (!string.Equals(table, "ATTLOG", StringComparison.OrdinalIgnoreCase))
@@ -268,6 +274,133 @@ public sealed class AdmsDeviceService(
         deviceUser.LastSyncedAt = utcNow;
     }
 
+    private async Task<int> IngestOperationalUsersAsync(
+        int deviceId,
+        string body,
+        CancellationToken cancellationToken)
+    {
+        var parsedUsers = ParseOperLogUsers(body);
+        if (parsedUsers.Count == 0)
+        {
+            return 0;
+        }
+
+        var utcNow = timeProvider.GetUtcNow();
+        var pins = parsedUsers.Select(u => u.Pin).Distinct().ToList();
+
+        var existingDeviceUsers = await context.DeviceUsers
+            .Where(du => du.DeviceId == deviceId && pins.Contains(du.DeviceUserId))
+            .ToDictionaryAsync(du => du.DeviceUserId, cancellationToken);
+
+        var numericPins = pins
+            .Select(p => int.TryParse(p, out var id) ? (int?)id : null)
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .ToList();
+
+        var lowerPins = pins.Select(p => p.ToLowerInvariant()).ToList();
+
+        var employees = await context.Employees
+            .AsNoTracking()
+            .Where(e => numericPins.Contains(e.Id) || lowerPins.Contains(e.EmployeeCode.ToLower()))
+            .Select(e => new { e.Id, e.EmployeeCode })
+            .ToListAsync(cancellationToken);
+
+        var syncedCount = 0;
+
+        foreach (var (pin, privilege) in parsedUsers)
+        {
+            if (existingDeviceUsers.TryGetValue(pin, out var deviceUser))
+            {
+                deviceUser.Privilege = privilege;
+                deviceUser.SyncStatus = DeviceUserSyncStatus.Synced;
+                deviceUser.LastSyncedAt = utcNow;
+                syncedCount++;
+                continue;
+            }
+
+            var matchedEmployee = employees.FirstOrDefault(e =>
+                e.Id.ToString() == pin ||
+                e.EmployeeCode.Equals(pin, StringComparison.OrdinalIgnoreCase));
+
+            if (matchedEmployee is null)
+            {
+                continue;
+            }
+
+            var newDeviceUser = new DeviceUser
+            {
+                DeviceId = deviceId,
+                EmployeeId = matchedEmployee.Id,
+                DeviceUserId = pin,
+                Privilege = privilege,
+                SyncStatus = DeviceUserSyncStatus.Synced,
+                LastSyncedAt = utcNow,
+            };
+
+            await context.DeviceUsers.AddAsync(newDeviceUser, cancellationToken);
+            existingDeviceUsers[pin] = newDeviceUser;
+            syncedCount++;
+        }
+
+        if (syncedCount > 0)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return syncedCount;
+    }
+
+    private static List<(string Pin, short Privilege)> ParseOperLogUsers(string body)
+    {
+        var results = new List<(string, short)>();
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return results;
+        }
+
+        var lines = body.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var line in lines)
+        {
+            if (!line.StartsWith("USER ", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var content = line[5..];
+            string? pin = null;
+            short privilege = 0;
+
+            foreach (var token in content.Split('\t', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var idx = token.IndexOf('=');
+                if (idx <= 0)
+                {
+                    continue;
+                }
+
+                var key = token[..idx].Trim();
+                var val = token[(idx + 1)..].Trim();
+
+                if (key.Equals("PIN", StringComparison.OrdinalIgnoreCase))
+                {
+                    pin = val;
+                }
+                else if (key.Equals("Pri", StringComparison.OrdinalIgnoreCase) && short.TryParse(val, out var pri))
+                {
+                    privilege = pri;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(pin))
+            {
+                results.Add((pin, privilege));
+            }
+        }
+
+        return results;
+    }
+
     private static string? FormatAdmsCommand(DeviceJob job)
     {
         switch (job.JobType)
@@ -297,7 +430,10 @@ public sealed class AdmsDeviceService(
             }
 
             case DeviceJobType.SyncLogs:
-                return $"C:{job.Id}:CHECK";
+                return $"C:{job.Id}:DATA QUERY ATTLOG";
+
+            case DeviceJobType.PullUsers:
+                return $"C:{job.Id}:DATA QUERY USERINFO";
 
             default:
                 return null;

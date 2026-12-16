@@ -32,18 +32,11 @@ public class AppUserConfiguration : IEntityTypeConfiguration<AppUser>
         builder.Property(x => x.IsLocalUser)
             .HasDefaultValue(true);
 
-        builder.Property(x => x.IsEntraUser)
-            .HasDefaultValue(false);
-
         builder.Property(x => x.IsEmailVerified)
             .HasDefaultValue(false);
 
         builder.Property(x => x.FailedLoginAttempts)
             .HasDefaultValue(0);
-
-        // Entra Id should be unique when present
-        builder.HasIndex(x => x.EntraObjectId)
-            .IsUnique();
 
         // Team Relationship
         builder.HasOne(x => x.Team)
